@@ -805,7 +805,7 @@ export class WebApi extends Api {
                     if (this.hasCache) {
                         cacheUpdateVal = newValue;
                     }
-                    const finishData = JSON.stringify({ id, value: Transport.serialize(newValue) });
+                    const finishData = JSON.stringify({ id, path, value: Transport.serialize(newValue) });
                     const { context } = await this._request({ ignoreConnectionState: true, method: 'POST', url: `${this.url}/transaction/${this.dbname}/finish`, data: finishData, context: options.context, includeContext: true });
                     await handleSuccess(context);
                 }

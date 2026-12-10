@@ -3,6 +3,7 @@ import { AceBaseServer } from 'acebase-server';
 import { AceBaseClient } from '../../dist/types';
 import { cacheTest } from './cache.js';
 import { settings } from './settings.js';
+import { transactionTest } from './transaction.js';
 
 export async function startServer(dbname: string) {
     const server = new AceBaseServer(dbname, { port: settings.port, authentication: { enabled: true, defaultAdminPassword: settings.password } });
@@ -57,6 +58,9 @@ export async function run(modules: 'ESM'|'CommonJS', Client: typeof AceBaseClien
     await client.ref('test').set({
         text: `Storing this text from ${modules} tests`,
     });
+
+    // Transaction tests (websocket and http)
+    await transactionTest(modules, Client);
 
     // Pause to optionally test SIGINT handling
     console.log(`Disconnecting in 5s... Press Ctrl+C to manually test graceful exiting`);

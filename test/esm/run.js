@@ -1,12 +1,14 @@
 import { AceBaseServer } from 'acebase-server';
 import { cacheTest } from './cache.js';
 import { settings } from './settings.js';
+import { transactionTest } from './transaction.js';
 export async function startServer(dbname) {
     const server = new AceBaseServer(dbname, { port: settings.port, authentication: { enabled: true, defaultAdminPassword: settings.password } });
     await server.ready();
     return server;
 }
 export async function run(modules, Client, Database) {
+    // TODO: These tests need work
     const dbname = `test-${modules}`;
     // Start server
     const server = await startServer(dbname);
@@ -41,6 +43,8 @@ export async function run(modules, Client, Database) {
     await client.ref('test').set({
         text: `Storing this text from ${modules} tests`,
     });
+    // Transaction tests (websocket and http)
+    await transactionTest(modules, Client);
     // Pause to optionally test SIGINT handling
     console.log(`Disconnecting in 5s... Press Ctrl+C to manually test graceful exiting`);
     await new Promise(resolve => setTimeout(resolve, 5000));

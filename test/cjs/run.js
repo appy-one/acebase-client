@@ -5,12 +5,14 @@ exports.run = run;
 const acebase_server_1 = require("acebase-server");
 const cache_js_1 = require("./cache.js");
 const settings_js_1 = require("./settings.js");
+const transaction_js_1 = require("./transaction.js");
 async function startServer(dbname) {
     const server = new acebase_server_1.AceBaseServer(dbname, { port: settings_js_1.settings.port, authentication: { enabled: true, defaultAdminPassword: settings_js_1.settings.password } });
     await server.ready();
     return server;
 }
 async function run(modules, Client, Database) {
+    // TODO: These tests need work
     const dbname = `test-${modules}`;
     // Start server
     const server = await startServer(dbname);
@@ -45,6 +47,8 @@ async function run(modules, Client, Database) {
     await client.ref('test').set({
         text: `Storing this text from ${modules} tests`,
     });
+    // Transaction tests (websocket and http)
+    await (0, transaction_js_1.transactionTest)(modules, Client);
     // Pause to optionally test SIGINT handling
     console.log(`Disconnecting in 5s... Press Ctrl+C to manually test graceful exiting`);
     await new Promise(resolve => setTimeout(resolve, 5000));

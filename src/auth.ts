@@ -198,16 +198,17 @@ export class AceBaseClientAuth {
      * Changes the password of the currently signed into account
      * @param oldPassword
      * @param newPassword
+     * @param signOutOthers whether to sign out all other clients signed into this account (invalidates their access tokens)
      * @returns returns a promise that resolves with a new access token
      */
-    async changePassword(oldPassword: string, newPassword: string): Promise<{ accessToken: string }> {
+    async changePassword(oldPassword: string, newPassword: string, signOutOthers = false): Promise<{ accessToken: string }> {
         if (!this.client.isReady) {
             await this.client.ready();
         }
         if (!this.user) {
             throw { code: 'not_signed_in', message: 'Not signed in!' };
         }
-        const result = await this.client.api.changePassword(this.user.uid, oldPassword, newPassword);
+        const result = await this.client.api.changePassword(this.user.uid, oldPassword, newPassword, signOutOthers);
         this.accessToken = result.accessToken;
         this.eventCallback('signin', { source: 'password_change', user: this.user, accessToken: this.accessToken });
         return { accessToken: result.accessToken }; //success: true,

@@ -56,7 +56,8 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
           # Find which branch tip matches the tagged commit.
-          TAGGED_COMMIT=$(git rev-parse "$RELEASE_TAG")
+          # Peel annotated tags to the commit they point to.
+          TAGGED_COMMIT=$(git rev-parse "${RELEASE_TAG}^{commit}")
           TARGET_BRANCH=$(git for-each-ref --format='%(refname:short)' refs/remotes/origin \
             --points-at "$TAGGED_COMMIT" | sed 's|^origin/||' | grep -v '^HEAD$' | head -1)
 
@@ -69,6 +70,12 @@ jobs:
           git add package.json package-lock.json
           git commit -m "chore: release ${RELEASE_TAG} [skip ci]"
           git push origin HEAD:"$TARGET_BRANCH"
+
+          # Move the tag to the version bump commit, so the tagged source
+          # contains the matching package.json version. Pushing with
+          # GITHUB_TOKEN does not trigger a new workflow run.
+          git tag -f -a "$RELEASE_TAG" -m "release ${{ steps.version.outputs.VERSION }}" HEAD
+          git push -f origin "refs/tags/$RELEASE_TAG"
 
       - name: Resolve file dependencies to npm versions
         # Replaces any "file:..." dependency entries with the latest published
@@ -101,25 +108,10 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Generate release notes
-        id: notes
-        run: |
-          CURRENT_TAG="${RELEASE_TAG}"
-          PREVIOUS_TAG=$(git tag --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -v "^${CURRENT_TAG}$" | head -1)
-
-          if [ -n "$PREVIOUS_TAG" ]; then
-            echo "Generating notes from ${PREVIOUS_TAG} to ${CURRENT_TAG}"
-            NOTES=$(git log "${PREVIOUS_TAG}..${CURRENT_TAG}" --pretty=format:"- %s (%h)" --no-merges)
-          else
-            echo "No previous tag found, using all commits"
-            NOTES=$(git log --pretty=format:"- %s (%h)" --no-merges)
-          fi
-
-          # Write to a file to avoid quoting/escaping issues
-          printf '%s\n' "$NOTES" > release_notes.md
-          cat release_notes.md
-
       - name: Create GitHub release
+        # Uses GitHub's generated release notes (What's Changed, New
+        # Contributors, Full Changelog), starting from the previous stable tag
+        # so release candidates are skipped.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -127,6 +119,29 @@ jobs:
             echo "Release $RELEASE_TAG already exists, skipping"
             exit 0
           fi
+
+          PREVIOUS_TAG=$(git tag --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -v "^${RELEASE_TAG}$" | head -1 || true)
+          PREVIOUS_TAG_ARGS=()
+          if [ -n "$PREVIOUS_TAG" ]; then
+            echo "Generating notes from ${PREVIOUS_TAG} to ${RELEASE_TAG}"
+            PREVIOUS_TAG_ARGS=(-f previous_tag_name="$PREVIOUS_TAG")
+          fi
+
+          # gh can only prepend text to generated notes, so fetch them
+          # through the API and append the footer ourselves.
+          gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+            -f tag_name="$RELEASE_TAG" \
+            "${PREVIOUS_TAG_ARGS[@]}" \
+            --jq .body > release_notes.md
+
+          cat >> release_notes.md <<'EOF'
+
+          Do you like AceBase? 👇🏼
+
+          [![Sponsor AceBase](https://user-images.githubusercontent.com/26569719/168233053-8e56b243-4140-40ab-9a30-4cb3cc149bfe.svg)](https://github.com/sponsors/appy-one) &nbsp; [![contribute](https://user-images.githubusercontent.com/26569719/169265318-30c4c6a5-7c89-46a0-a7a2-ef433a8192f4.svg)](https://github.com/appy-one/acebase#contributing)
+          EOF
+          cat release_notes.md
+
           gh release create "$RELEASE_TAG" \
             --title "$RELEASE_TAG" \
             --notes-file release_notes.md \
